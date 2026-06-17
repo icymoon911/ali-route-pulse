@@ -10,6 +10,7 @@ import type {
 import { api } from '../services/api'
 import { WSClient } from '../services/ws'
 import { CRDTClient, ConflictInfo } from '../crdt/client'
+import { PlaybackEngine, PlaybackRouteState, PlaybackNodeState } from '../crdt/playbackEngine'
 import { v4 as uuidv4 } from 'uuid'
 
 interface AppState {
@@ -27,6 +28,12 @@ interface AppState {
   conflicts: ConflictInfo[]
   isOfflineMode: boolean
   pendingOps: Operation[]
+
+  isPlaybackMode: boolean
+  playbackEngine: PlaybackEngine | null
+  playbackRouteState: PlaybackRouteState | null
+  playbackNodeStates: PlaybackNodeState | null
+  playbackLoading: boolean
 
   setCurrentUser: (user: User) => void
   loadUsers: () => Promise<void>
@@ -49,6 +56,11 @@ interface AppState {
   syncOfflineOps: () => Promise<void>
 
   clearConflicts: () => void
+
+  togglePlaybackMode: () => void
+  loadPlaybackData: (routeId: string) => Promise<void>
+  getEffectiveNodes: () => RouteNode[]
+  getEffectiveRoutes: () => Route[]
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -66,6 +78,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   conflicts: [],
   isOfflineMode: false,
   pendingOps: [],
+
+  isPlaybackMode: false,
+  playbackEngine: null,
+  playbackRouteState: null,
+  playbackNodeStates: null,
+  playbackLoading: false,
 
   setCurrentUser: (user) => {
     localStorage.setItem('userId', user.id)
@@ -293,4 +311,86 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   clearConflicts: () => set({ conflicts: [] }),
+
+  togglePlaybackMode: () => {
+    const { isPlaybackMode, playbackEngine } = get()
+    if (isPlaybackMode && playbackEngine) {
+      playbackEngine.stop()
+    }
+    set({
+      isPlaybackMode: !isPlaybackMode,
+      playbackRouteState: !isPlaybackMode ? null : undefined,
+      playbackNodeStates: !isPlaybackMode ? null : undefined,
+    })
+  },
+
+  loadPlaybackData: async (routeId: string) => {
+    set({ playbackLoading: true })
+    try {
+      const [opsData, stateData] = await Promise.all([
+        api.getPlaybackOperations(routeId),
+        api.getPlaybackInitialState(routeId),
+      ])
+
+      const engine = new PlaybackEngine()
+      engine.loadData(
+        opsData.operations,
+        stateData.routeState,
+        stateData.nodeStates,
+        opsData.concurrentGroups
+      )
+
+      const unsub = engine.subscribe((state) => {
+        set({
+          playbackRouteState: state.routeState,
+          playbackNodeStates: state.nodeStates,
+        })
+      })
+
+      const oldEngine = get().playbackEngine
+      if (oldEngine) {
+        oldEngine.stop()
+      }
+
+      set({
+        playbackEngine: engine,
+        playbackRouteState: engine.getRouteState(),
+        playbackNodeStates: engine.getNodeStates(),
+        playbackLoading: false,
+      })
+    } catch (error) {
+      console.error('Failed to load playback data:', error)
+      set({ playbackLoading: false })
+    }
+  },
+
+  getEffectiveNodes: (): RouteNode[] => {
+    const { nodes, isPlaybackMode, playbackNodeStates } = get()
+    if (!isPlaybackMode || !playbackNodeStates) return nodes
+
+    return nodes.map((n) => {
+      const playbackState = playbackNodeStates[n.id]
+      if (!playbackState) return n
+      return {
+        ...n,
+        ...playbackState,
+        position: playbackState.position
+          ? { ...playbackState.position }
+          : n.position,
+      } as RouteNode
+    })
+  },
+
+  getEffectiveRoutes: (): Route[] => {
+    const { routes, isPlaybackMode, playbackRouteState, selectedRouteId } = get()
+    if (!isPlaybackMode || !playbackRouteState) return routes
+
+    return routes.map((r) => {
+      if (r.id !== selectedRouteId) return r
+      return {
+        ...r,
+        ...playbackRouteState,
+      } as Route
+    })
+  },
 }))

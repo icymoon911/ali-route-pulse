@@ -426,6 +426,87 @@ func (h *Handler) GetUsers(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": users})
 }
 
+func (h *Handler) GetPlaybackOperations(c *gin.Context) {
+	user := getUser(c)
+	routeID := c.Param("id")
+
+	route, ok := h.store.GetRoute(routeID)
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "route not found"})
+		return
+	}
+
+	if !h.regionCheck.CanAccessRoute(user, route) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "no permission"})
+		return
+	}
+
+	routeOps := h.store.GetOperationLogsForPlayback(routeID)
+
+	relatedObjectIDs := make([]string, 0)
+	relatedObjectIDs = append(relatedObjectIDs, route.NodeIDs...)
+
+	for _, nodeID := range route.NodeIDs {
+		nodeOps := h.store.GetOperationLogsForPlayback(nodeID)
+		routeOps = append(routeOps, nodeOps...)
+	}
+
+	allOps := make([]*models.Operation, 0, len(routeOps))
+	seenIDs := make(map[string]bool)
+	for _, op := range routeOps {
+		if seenIDs[op.ID] {
+			continue
+		}
+		if h.permMatrix.CanRead(user.Role, op.ObjectType, op.Field) {
+			allOps = append(allOps, op)
+			seenIDs[op.ID] = true
+		}
+	}
+
+	allOps = models.SortOperationsTopological(allOps)
+
+	concurrentGroups := models.DetectConcurrentGroups(allOps)
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": gin.H{
+			"operations":      allOps,
+			"concurrentGroups": concurrentGroups,
+			"total":           len(allOps),
+		},
+	})
+}
+
+func (h *Handler) GetPlaybackInitialState(c *gin.Context) {
+	user := getUser(c)
+	routeID := c.Param("id")
+
+	route, ok := h.store.GetRoute(routeID)
+	if !ok {
+		c.JSON(http.StatusNotFound, gin.H{"error": "route not found"})
+		return
+	}
+
+	if !h.regionCheck.CanAccessRoute(user, route) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "no permission"})
+		return
+	}
+
+	routeState, nodeStates := h.store.GetInitialStateForPlayback(routeID)
+
+	filteredRouteState := h.permMatrix.FilterFields(user.Role, "route", routeState)
+	filteredNodeStates := make(map[string]map[string]interface{})
+	for nodeID, state := range nodeStates {
+		filteredNodeStates[nodeID] = h.permMatrix.FilterFields(user.Role, "node", state)
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"data": gin.H{
+			"routeState": filteredRouteState,
+			"nodeStates": filteredNodeStates,
+		},
+	})
+}
+
 func (h *Handler) WebSocketHandler(c *gin.Context) {
 	conn, err := h.upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {

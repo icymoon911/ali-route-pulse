@@ -11,6 +11,7 @@ interface MapCanvasProps {
   onSelectNode: (id: string) => void
   onSelectRoute: (id: string) => void
   onUpdateNodePosition: (nodeId: string, position: Position) => void
+  readOnly?: boolean
 }
 
 const nodeColors = {
@@ -33,6 +34,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   onSelectNode,
   onSelectRoute,
   onUpdateNodePosition,
+  readOnly = false,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null)
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null)
@@ -43,6 +45,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
   const currentUser = useAppStore((state) => state.currentUser)
   const cursors = useAppStore((state) => state.cursors)
   const sendCursor = useAppStore((state) => state.sendCursor)
+  const isPlaybackMode = useAppStore((state) => state.isPlaybackMode)
   const selectedRoute = routes.find((r) => r.id === selectedRouteId)
 
   const getSvgPoint = useCallback((clientX: number, clientY: number): Position => {
@@ -57,7 +60,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
     e.stopPropagation()
     onSelectNode(node.id)
 
-    if (!currentUser || !canWrite(currentUser.role, 'node', 'position')) {
+    if (!currentUser || !canWrite(currentUser.role, 'node', 'position') || readOnly) {
       return
     }
 
@@ -163,7 +166,7 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
 
   const renderNode = (node: RouteNode) => {
     const isSelected = node.id === selectedNodeId
-    const canEdit = currentUser && canWrite(currentUser.role, 'node', 'position')
+    const canEdit = currentUser && canWrite(currentUser.role, 'node', 'position') && !readOnly
 
     return (
       <g

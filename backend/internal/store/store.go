@@ -167,6 +167,164 @@ func (s *Store) seedData() {
 	s.users[user2.ID] = user2
 	s.users[user3.ID] = user3
 	s.users[user4.ID] = user4
+
+	s.seedOperationLogs(now, node1, node2, node3, node4, node5, node6, route1, route2, user1, user2, user3)
+}
+
+func (s *Store) seedOperationLogs(
+	baseNow time.Time,
+	node1, node2, node3, node4, node5, node6 *models.RouteNode,
+	route1, route2 *models.Route,
+	user1, user2, user3 *models.User,
+) {
+	opTime := baseNow.Add(-2 * time.Hour)
+	addOp := func(op *models.Operation) {
+		op.ID = uuid.New().String()
+		op.Timestamp = opTime
+		s.opLogs = append(s.opLogs, op)
+		opTime = opTime.Add(45 * time.Second)
+	}
+
+	makeVC := func(clocks map[string]int64) models.VectorClock {
+		vc := make(models.VectorClock)
+		for k, v := range clocks {
+			vc[k] = v
+		}
+		return vc
+	}
+
+	nodeIDs := []interface{}{node1.ID, node2.ID, node3.ID}
+	s1Edges := []interface{}{
+		map[string]interface{}{
+			"from": node1.ID, "to": node2.ID,
+			"distance": 120.0, "duration": 2.5,
+		},
+	}
+	s1NodeIDs := []interface{}{node1.ID, node2.ID}
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "route",
+		ObjectID:    route1.ID,
+		Field:       "name",
+		Value:       "华北干线A线",
+		PrevValue:   "",
+		VectorClock: makeVC(map[string]int64{user2.ID: 1}),
+		UserID:      user2.ID,
+	})
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "route",
+		ObjectID:    route1.ID,
+		Field:       "nodeIds",
+		Value:       s1NodeIDs,
+		PrevValue:   []interface{}{},
+		VectorClock: makeVC(map[string]int64{user2.ID: 2}),
+		UserID:      user2.ID,
+	})
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "route",
+		ObjectID:    route1.ID,
+		Field:       "edges",
+		Value:       s1Edges,
+		PrevValue:   []interface{}{},
+		VectorClock: makeVC(map[string]int64{user2.ID: 3}),
+		UserID:      user2.ID,
+	})
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "node",
+		ObjectID:    node2.ID,
+		Field:       "position",
+		Value:       map[string]interface{}{"x": 300.0, "y": 170.0},
+		PrevValue:   map[string]interface{}{"x": 280.0, "y": 150.0},
+		VectorClock: makeVC(map[string]int64{user2.ID: 4}),
+		UserID:      user2.ID,
+	})
+
+	vcConcurrentA := makeVC(map[string]int64{user2.ID: 4, user1.ID: 1})
+	vcConcurrentB := makeVC(map[string]int64{user2.ID: 4, user3.ID: 1})
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "node",
+		ObjectID:    node2.ID,
+		Field:       "position",
+		Value:       map[string]interface{}{"x": 310.0, "y": 165.0},
+		PrevValue:   map[string]interface{}{"x": 300.0, "y": 170.0},
+		VectorClock: vcConcurrentA,
+		UserID:      user1.ID,
+	})
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "route",
+		ObjectID:    route1.ID,
+		Field:       "carrier",
+		Value:       "京东物流",
+		PrevValue:   "顺丰速运",
+		VectorClock: vcConcurrentB,
+		UserID:      user3.ID,
+	})
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "route",
+		ObjectID:    route1.ID,
+		Field:       "nodeIds",
+		Value:       nodeIDs,
+		PrevValue:   s1NodeIDs,
+		VectorClock: makeVC(map[string]int64{user2.ID: 5, user1.ID: 1, user3.ID: 1}),
+		UserID:      user2.ID,
+	})
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "node",
+		ObjectID:    node3.ID,
+		Field:       "position",
+		Value:       map[string]interface{}{"x": 420.0, "y": 240.0},
+		PrevValue:   map[string]interface{}{"x": 400.0, "y": 220.0},
+		VectorClock: makeVC(map[string]int64{user2.ID: 6, user1.ID: 1, user3.ID: 1}),
+		UserID:      user2.ID,
+	})
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "node",
+		ObjectID:    node3.ID,
+		Field:       "name",
+		Value:       "济南历城配送站",
+		PrevValue:   "济南配送站",
+		VectorClock: makeVC(map[string]int64{user2.ID: 7, user1.ID: 1, user3.ID: 1}),
+		UserID:      user2.ID,
+	})
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "route",
+		ObjectID:    route1.ID,
+		Field:       "status",
+		Value:       "active",
+		PrevValue:   "draft",
+		VectorClock: makeVC(map[string]int64{user1.ID: 2, user2.ID: 7, user3.ID: 1}),
+		UserID:      user1.ID,
+	})
+
+	addOp(&models.Operation{
+		Type:        models.OpSet,
+		ObjectType:  "node",
+		ObjectID:    node1.ID,
+		Field:       "position",
+		Value:       map[string]interface{}{"x": 115.0, "y": 105.0},
+		PrevValue:   map[string]interface{}{"x": 120.0, "y": 100.0},
+		VectorClock: makeVC(map[string]int64{user2.ID: 8, user1.ID: 2, user3.ID: 1}),
+		UserID:      user2.ID,
+	})
 }
 
 func (s *Store) GetRoutes() []*models.Route {
@@ -367,4 +525,54 @@ func (s *Store) GetOperationLogs(objectID string, limit, offset int) []*models.O
 	}
 
 	return result
+}
+
+func (s *Store) GetOperationLogsForPlayback(objectID string) []*models.Operation {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	result := make([]*models.Operation, 0)
+
+	for i := 0; i < len(s.opLogs); i++ {
+		op := s.opLogs[i]
+		if objectID == "" || op.ObjectID == objectID {
+			result = append(result, op)
+		}
+	}
+
+	return models.SortOperationsTopological(result)
+}
+
+func (s *Store) GetInitialStateForPlayback(routeID string) (map[string]interface{}, map[string]map[string]interface{}) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	routeState := make(map[string]interface{})
+	nodeStates := make(map[string]map[string]interface{})
+
+	route, routeOk := s.routes[routeID]
+	if routeOk {
+		routeState["id"] = route.ID
+		routeState["name"] = route.Name
+		routeState["status"] = route.Status
+		routeState["carrier"] = route.Carrier
+		routeState["region"] = route.Region
+		routeState["nodeIds"] = make([]string, 0)
+		routeState["edges"] = make([]models.RouteEdge, 0)
+
+		for _, nodeID := range route.NodeIDs {
+			if node, ok := s.nodes[nodeID]; ok {
+				nodeStates[nodeID] = map[string]interface{}{
+					"id":       node.ID,
+					"name":     node.Name,
+					"type":     node.Type,
+					"position": node.Position,
+					"region":   node.Region,
+					"metadata": node.Metadata,
+				}
+			}
+		}
+	}
+
+	return routeState, nodeStates
 }

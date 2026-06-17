@@ -44,6 +44,8 @@ func main() {
 			routes.POST("", handler.CreateRoute)
 			routes.PUT("/:id", handler.UpdateRoute)
 			routes.GET("/:id/dag", handler.ValidateRouteDAG)
+			routes.GET("/:id/playback/operations", handler.GetPlaybackOperations)
+			routes.GET("/:id/playback/initial-state", handler.GetPlaybackInitialState)
 		}
 
 		nodes := apiV1.Group("/nodes")

@@ -104,4 +104,19 @@ export const api = {
     params.set('offset', String(offset))
     return request<Operation[]>(`/operation-logs?${params.toString()}`)
   },
+
+  getPlaybackOperations(routeId: string): Promise<{
+    operations: Operation[]
+    concurrentGroups: Operation[][]
+    total: number
+  }> {
+    return request<any>(`/routes/${routeId}/playback/operations`)
+  },
+
+  getPlaybackInitialState(routeId: string): Promise<{
+    routeState: Record<string, any>
+    nodeStates: Record<string, Record<string, any>>
+  }> {
+    return request<any>(`/routes/${routeId}/playback/initial-state`)
+  },
 }
